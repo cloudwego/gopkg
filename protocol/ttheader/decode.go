@@ -235,31 +235,50 @@ func readIntKVInfo(idx *int, buf []byte, info map[uint16]string, sink HeaderSink
 		}
 		return true, nil
 	}
-	for i := uint16(0); i < kvSize; i++ {
-		key, err := Bytes2Uint16(buf, *idx)
-		*idx += 2
-		if err != nil {
-			return false, fmt.Errorf("error reading int kv info: %s", err.Error())
-		}
-		if raw != nil {
+	if raw != nil {
+		for i := uint16(0); i < kvSize; i++ {
+			key, err := Bytes2Uint16(buf, *idx)
+			*idx += 2
+			if err != nil {
+				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+			}
 			val, n, err := ReadString2BLenRaw(buf, *idx)
 			*idx += n
 			if err != nil {
 				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
 			}
 			raw.SetIntRaw(key, val)
-		} else {
+		}
+		return true, nil
+	}
+	if sink != nil {
+		for i := uint16(0); i < kvSize; i++ {
+			key, err := Bytes2Uint16(buf, *idx)
+			*idx += 2
+			if err != nil {
+				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+			}
 			val, n, err := ReadString2BLen(buf, *idx)
 			*idx += n
 			if err != nil {
 				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
 			}
-			if sink == nil {
-				info[key] = val
-			} else {
-				sink.SetInt(key, val)
-			}
+			sink.SetInt(key, val)
 		}
+		return true, nil
+	}
+	for i := uint16(0); i < kvSize; i++ {
+		key, err := Bytes2Uint16(buf, *idx)
+		*idx += 2
+		if err != nil {
+			return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+		}
+		val, n, err := ReadString2BLen(buf, *idx)
+		*idx += n
+		if err != nil {
+			return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+		}
+		info[key] = val
 	}
 	return true, nil
 }
@@ -291,8 +310,8 @@ func readStrKVInfo(idx *int, buf []byte, info map[string]string, sink HeaderSink
 		}
 		return true, nil
 	}
-	for i := uint16(0); i < kvSize; i++ {
-		if raw != nil {
+	if raw != nil {
+		for i := uint16(0); i < kvSize; i++ {
 			key, n, err := ReadString2BLenRaw(buf, *idx)
 			*idx += n
 			if err != nil {
@@ -304,7 +323,11 @@ func readStrKVInfo(idx *int, buf []byte, info map[string]string, sink HeaderSink
 				return false, fmt.Errorf("error reading str kv info: %s", err.Error())
 			}
 			raw.SetStringRaw(key, val)
-		} else {
+		}
+		return true, nil
+	}
+	if sink != nil {
+		for i := uint16(0); i < kvSize; i++ {
 			key, n, err := ReadString2BLen(buf, *idx)
 			*idx += n
 			if err != nil {
@@ -315,12 +338,22 @@ func readStrKVInfo(idx *int, buf []byte, info map[string]string, sink HeaderSink
 			if err != nil {
 				return false, fmt.Errorf("error reading str kv info: %s", err.Error())
 			}
-			if sink == nil {
-				info[key] = val
-			} else {
-				sink.SetString(key, val)
-			}
+			sink.SetString(key, val)
 		}
+		return true, nil
+	}
+	for i := uint16(0); i < kvSize; i++ {
+		key, n, err := ReadString2BLen(buf, *idx)
+		*idx += n
+		if err != nil {
+			return false, fmt.Errorf("error reading str kv info: %s", err.Error())
+		}
+		val, n, err := ReadString2BLen(buf, *idx)
+		*idx += n
+		if err != nil {
+			return false, fmt.Errorf("error reading str kv info: %s", err.Error())
+		}
+		info[key] = val
 	}
 	return true, nil
 }
