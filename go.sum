@@ -1,2 +1,2 @@
-github.com/junliurs/bytedance-gopkg v0.0.0-20261218095002-c2ff7a43942d h1:YuE3Z9YVt728tGGRhARmjYer/4VyUHSuZOs/Wje5n44=
-github.com/junliurs/bytedance-gopkg v0.0.0-20261218095002-c2ff7a43942d/go.mod h1:v1zWfPm21Fb+OsyXN2VAHdL6TBb2L88anLQgdyje6R4=
+github.com/bytedance/gopkg v0.2.0-proxyless.1 h1:CFW8Mjr4ZlphthR5uUyWUY1MuuAO7xPvOnb5o+jcII8=
+github.com/bytedance/gopkg v0.2.0-proxyless.1/go.mod h1:v1zWfPm21Fb+OsyXN2VAHdL6TBb2L88anLQgdyje6R4=
