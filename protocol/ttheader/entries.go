@@ -185,6 +185,8 @@ func encodeSource(param EncodeParam, src HeaderBlockSource, strKind, intKind uin
 	gdprFound := false
 	size := 2
 	stringsWritten, intsWritten := 0, 0
+	var strIdx, intIdx [256]uint8
+	useIdx := count <= len(strIdx)
 	for i := 0; i < count; i++ {
 		kind, _, op, key, value := src.Entry(i)
 		if op > 1 || (kind != strKind && kind != intKind) {
@@ -209,8 +211,14 @@ func encodeSource(param EncodeParam, src HeaderBlockSource, strKind, intKind uin
 			if len(key) > math.MaxUint16 {
 				return nil, fmt.Errorf("TTHeader entry[%d] key too long", i)
 			}
+			if useIdx {
+				strIdx[stringsWritten-boolToInt(gdprFound)-1] = uint8(i)
+			}
 			size += 4 + len(key) + len(value)
 		} else {
+			if useIdx {
+				intIdx[intsWritten] = uint8(i)
+			}
 			intsWritten++
 			size += 4 + len(value)
 		}
@@ -237,9 +245,7 @@ func encodeSource(param EncodeParam, src HeaderBlockSource, strKind, intKind uin
 	if err != nil {
 		return nil, fmt.Errorf("ttHeader malloc header meta failed, %s", err)
 	}
-	for i := range buf[:TTHeaderMetaSize] {
-		buf[i] = 0
-	}
+	binary.BigEndian.PutUint32(buf[0:4], 0)
 	binary.BigEndian.PutUint32(buf[4:8], TTHeaderMagic+uint32(param.Flags))
 	binary.BigEndian.PutUint32(buf[8:12], uint32(param.SeqID))
 	binary.BigEndian.PutUint16(buf[12:14], uint16(size/4))
@@ -254,11 +260,19 @@ func encodeSource(param EncodeParam, src HeaderBlockSource, strKind, intKind uin
 		buf[offset] = byte(InfoIDKeyValue)
 		binary.BigEndian.PutUint16(buf[offset+1:], uint16(stringCount))
 		offset += 3
-		for i := 0; i < count; i++ {
-			kind, _, op, key, value := src.Entry(i)
-			if op == 0 && kind == strKind && key != GDPRToken {
+		if useIdx {
+			for j := 0; j < stringCount; j++ {
+				_, _, _, key, value := src.Entry(int(strIdx[j]))
 				offset = writeEntryString(buf, offset, key)
 				offset = writeEntryString(buf, offset, value)
+			}
+		} else {
+			for i := 0; i < count; i++ {
+				kind, _, op, key, value := src.Entry(i)
+				if op == 0 && kind == strKind && key != GDPRToken {
+					offset = writeEntryString(buf, offset, key)
+					offset = writeEntryString(buf, offset, value)
+				}
 			}
 		}
 	}
@@ -266,11 +280,19 @@ func encodeSource(param EncodeParam, src HeaderBlockSource, strKind, intKind uin
 		buf[offset] = byte(InfoIDIntKeyValue)
 		binary.BigEndian.PutUint16(buf[offset+1:], uint16(intCount))
 		offset += 3
-		for i := 0; i < count; i++ {
-			kind, id, op, _, value := src.Entry(i)
-			if op == 0 && kind == intKind {
+		if useIdx {
+			for j := 0; j < intCount; j++ {
+				_, id, _, _, value := src.Entry(int(intIdx[j]))
 				binary.BigEndian.PutUint16(buf[offset:], id)
 				offset = writeEntryString(buf, offset+2, value)
+			}
+		} else {
+			for i := 0; i < count; i++ {
+				kind, id, op, _, value := src.Entry(i)
+				if op == 0 && kind == intKind {
+					binary.BigEndian.PutUint16(buf[offset:], id)
+					offset = writeEntryString(buf, offset+2, value)
+				}
 			}
 		}
 	}
@@ -278,6 +300,13 @@ func encodeSource(param EncodeParam, src HeaderBlockSource, strKind, intKind uin
 		buf[offset+i] = 0
 	}
 	return buf[:4], nil
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func writeEntryString(buf []byte, offset int, value string) int {

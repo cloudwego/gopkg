@@ -80,3 +80,63 @@ func TestBinaryWriter(t *testing.T) {
 
 	assert.BytesEqual(t, b, buf)
 }
+
+type countingBytesWriter struct {
+	bufiox.Writer
+	mallocCalls      int
+	writeBinaryCalls int
+}
+
+func (w *countingBytesWriter) Malloc(n int) ([]byte, error) {
+	w.mallocCalls++
+	return w.Writer.Malloc(n)
+}
+
+func (w *countingBytesWriter) WriteBinary(b []byte) (int, error) {
+	w.writeBinaryCalls++
+	return w.Writer.WriteBinary(b)
+}
+
+func TestBufferWriterWriteBinaryThreshold(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		size            int
+		wantMalloc      int
+		wantWriteBinary int
+	}{
+		{"small", 16, 1, 0},
+		{"justBelow", nocopyWriteThreshold - 1, 1, 0},
+		{"atThreshold", nocopyWriteThreshold, 1, 1},
+		{"large", nocopyWriteThreshold + 512, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := make([]byte, tc.size)
+			for i := range payload {
+				payload[i] = byte(i)
+			}
+			var out []byte
+			cw := &countingBytesWriter{Writer: bufiox.NewBytesWriter(&out)}
+			bw := NewBufferWriter(cw)
+			if err := bw.WriteBinary(payload); err != nil {
+				t.Fatal(err)
+			}
+			_ = cw.Flush()
+			bw.Recycle()
+			if cw.mallocCalls != tc.wantMalloc || cw.writeBinaryCalls != tc.wantWriteBinary {
+				t.Fatalf("size=%d malloc=%d writeBinary=%d want %d/%d", tc.size, cw.mallocCalls, cw.writeBinaryCalls, tc.wantMalloc, tc.wantWriteBinary)
+			}
+			want := BinaryProtocol{}.AppendBinary(nil, payload)
+			assert.BytesEqual(t, want, out)
+		})
+	}
+	// Empty ReadBinary returns non-nil empty slice.
+	empty := BinaryProtocol{}.AppendBinary(nil, nil)
+	gotB, l, err := BinaryProtocol{}.ReadBinary(empty)
+	if err != nil || l != 4 || gotB == nil || len(gotB) != 0 {
+		t.Fatalf("ReadBinary(empty) = %#v, %d, %v", gotB, l, err)
+	}
+	gotS, l, err := BinaryProtocol{}.ReadString(empty)
+	if err != nil || l != 4 || gotS != "" {
+		t.Fatalf("ReadString(empty) = %q, %d, %v", gotS, l, err)
+	}
+}

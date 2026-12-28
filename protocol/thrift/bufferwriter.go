@@ -107,6 +107,15 @@ func (w *BufferWriter) WriteSetBegin(et TType, size int) error {
 }
 
 func (w *BufferWriter) WriteBinary(v []byte) error {
+	if len(v) < nocopyWriteThreshold {
+		buf, err := w.w.Malloc(4 + len(v))
+		if err != nil {
+			return err
+		}
+		binary.BigEndian.PutUint32(buf, uint32(len(v)))
+		copy(buf[4:], v)
+		return nil
+	}
 	buf, err := w.w.Malloc(4)
 	if err != nil {
 		return err
