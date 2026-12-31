@@ -178,3 +178,18 @@ func TestDecodeIntoReusesMapAllocations(t *testing.T) {
 		t.Fatalf("map reuse allocated %v, fresh decode %v", reused, fresh)
 	}
 }
+
+type shortHeaderInfoBlock struct{}
+
+func (shortHeaderInfoBlock) SetInt(uint16, string)                            {}
+func (shortHeaderInfoBlock) SetString(string, string)                         {}
+func (shortHeaderInfoBlock) ReadHeaderInfo(bufiox.Reader, int) ([]byte, error) { return []byte{}, nil }
+func (shortHeaderInfoBlock) DecodeHeaderBlock([]byte, int) bool                { return false }
+
+func TestDecodeRejectsShortReadHeaderInfoSlice(t *testing.T) {
+	frame := reuseFrame(reuseStringBlock("k", "v"))
+	_, err := DecodeToBlock(context.Background(), bufiox.NewBytesReader(frame), shortHeaderInfoBlock{})
+	if err == nil {
+		t.Fatal("expected error for short non-nil ReadHeaderInfo slice")
+	}
+}

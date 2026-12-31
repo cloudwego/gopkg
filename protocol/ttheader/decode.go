@@ -111,6 +111,10 @@ func decodeInfo(ctx context.Context, in bufiox.Reader, totalLen uint32, flags He
 		if err != nil {
 			return
 		}
+		if headerInfo != nil && len(headerInfo) != int(headerInfoSize) {
+			err = fmt.Errorf("invalid header info length[%d], expect[%d]", len(headerInfo), headerInfoSize)
+			return
+		}
 		inBlock = headerInfo != nil
 	}
 	if !inBlock {
@@ -374,7 +378,7 @@ func readACLToken(idx *int, buf []byte, info map[string]string, sink HeaderSink,
 		return fmt.Errorf("error reading acl token: %s", err.Error())
 	}
 	if raw != nil {
-		raw.SetStringRaw([]byte(GDPRToken), valRaw)
+		raw.SetStringRaw(gdprTokenBytes, valRaw)
 	} else if sink == nil {
 		info[GDPRToken] = val
 	} else {
@@ -384,6 +388,8 @@ func readACLToken(idx *int, buf []byte, info map[string]string, sink HeaderSink,
 }
 
 // protoID just for ttheader
+var gdprTokenBytes = []byte(GDPRToken)
+
 func checkProtocolID(protoID uint8) error {
 	switch protoID {
 	case uint8(ProtocolIDThriftBinary):
