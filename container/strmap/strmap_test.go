@@ -164,6 +164,31 @@ func TestStr2StrLoad(t *testing.T) {
 	}
 }
 
+func TestGetEmpty(t *testing.T) {
+	// Get before any Load must behave like an empty map, not panic.
+	m := New[int]()
+	v, ok := m.Get("x")
+	assert.Equal(t, 0, v)
+	assert.Equal(t, false, ok)
+
+	s := NewStr2Str()
+	v2, ok2 := s.Get("x")
+	assert.Equal(t, "", v2)
+	assert.Equal(t, false, ok2)
+
+	// Loading empty and reloading empty keep Get safe too.
+	assert.Nil(t, m.LoadFromSlice(nil, nil))
+	_, ok = m.Get("x")
+	assert.Equal(t, false, ok)
+	assert.Nil(t, m.LoadFromMap(map[string]int{"a": 1}))
+	v, ok = m.Get("a")
+	assert.Equal(t, 1, v)
+	assert.Equal(t, true, ok)
+	assert.Nil(t, m.LoadFromMap(nil))
+	_, ok = m.Get("a")
+	assert.Equal(t, false, ok)
+}
+
 func BenchmarkLoadFromMap(b *testing.B) {
 	sz := 50
 	n := 100000
