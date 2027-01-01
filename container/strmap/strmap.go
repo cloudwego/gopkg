@@ -175,6 +175,11 @@ func (m *StrMap[V]) makeHashtable() {
 
 // Get ...
 func (m *StrMap[V]) Get(s string) (t V, ok bool) {
+	if len(m.hashtable) == 0 {
+		// Not loaded yet (or loaded empty before any Load call):
+		// behave like an empty map instead of dividing by zero.
+		return t, false
+	}
 	slot := uint32(maphash.String(m.seed, s)) % uint32(len(m.hashtable))
 	i := m.hashtable[slot]
 	if i < 0 {
