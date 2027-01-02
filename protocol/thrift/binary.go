@@ -22,6 +22,7 @@ import (
 	"math"
 	"unsafe"
 
+	"github.com/bytedance/gopkg/lang/dirtmake"
 	"github.com/bytedance/gopkg/lang/span"
 
 	"github.com/cloudwego/gopkg/unsafex"
@@ -352,38 +353,43 @@ func (BinaryProtocol) ReadSetBegin(buf []byte) (et TType, size, l int, err error
 }
 
 func (p BinaryProtocol) ReadBinary(buf []byte) (b []byte, l int, err error) {
-	sz, _, err := p.ReadI32(buf)
-	if err != nil {
+	if len(buf) < 4 {
 		return nil, 0, errReadBin
 	}
+	sz := int(int32(binary.BigEndian.Uint32(buf)))
 	if sz < 0 {
 		return nil, 0, errDataLength
 	}
-	l = 4 + int(sz)
-	if len(buf) < l {
+	if len(buf)-4 < sz {
 		return nil, 4, errReadBin
+	}
+	l = 4 + sz
+	if sz == 0 {
+		return []byte{}, 4, nil
 	}
 	if spanCacheEnable {
 		b = spanCache.Copy(buf[4:l])
 	} else {
-		data := buf[4:l]
-		b = make([]byte, len(data))
-		copy(b, data)
+		b = dirtmake.Bytes(sz, sz)
+		copy(b, buf[4:l])
 	}
 	return b, l, nil
 }
 
 func (p BinaryProtocol) ReadString(buf []byte) (s string, l int, err error) {
-	sz, _, err := p.ReadI32(buf)
-	if err != nil {
+	if len(buf) < 4 {
 		return "", 0, errReadStr
 	}
+	sz := int(int32(binary.BigEndian.Uint32(buf)))
 	if sz < 0 {
 		return "", 0, errDataLength
 	}
-	l = 4 + int(sz)
-	if len(buf) < l {
+	if len(buf)-4 < sz {
 		return "", 4, errReadStr
+	}
+	l = 4 + sz
+	if sz == 0 {
+		return "", 4, nil
 	}
 	if spanCacheEnable {
 		data := spanCache.Copy(buf[4:l])

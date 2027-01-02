@@ -111,6 +111,10 @@ func decodeInfo(ctx context.Context, in bufiox.Reader, totalLen uint32, flags He
 		if err != nil {
 			return
 		}
+		if headerInfo != nil && len(headerInfo) != int(headerInfoSize) {
+			err = fmt.Errorf("invalid header info length[%d], expect[%d]", len(headerInfo), headerInfoSize)
+			return
+		}
 		inBlock = headerInfo != nil
 	}
 	if !inBlock {
@@ -235,31 +239,50 @@ func readIntKVInfo(idx *int, buf []byte, info map[uint16]string, sink HeaderSink
 		}
 		return true, nil
 	}
-	for i := uint16(0); i < kvSize; i++ {
-		key, err := Bytes2Uint16(buf, *idx)
-		*idx += 2
-		if err != nil {
-			return false, fmt.Errorf("error reading int kv info: %s", err.Error())
-		}
-		if raw != nil {
+	if raw != nil {
+		for i := uint16(0); i < kvSize; i++ {
+			key, err := Bytes2Uint16(buf, *idx)
+			*idx += 2
+			if err != nil {
+				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+			}
 			val, n, err := ReadString2BLenRaw(buf, *idx)
 			*idx += n
 			if err != nil {
 				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
 			}
 			raw.SetIntRaw(key, val)
-		} else {
+		}
+		return true, nil
+	}
+	if sink != nil {
+		for i := uint16(0); i < kvSize; i++ {
+			key, err := Bytes2Uint16(buf, *idx)
+			*idx += 2
+			if err != nil {
+				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+			}
 			val, n, err := ReadString2BLen(buf, *idx)
 			*idx += n
 			if err != nil {
 				return false, fmt.Errorf("error reading int kv info: %s", err.Error())
 			}
-			if sink == nil {
-				info[key] = val
-			} else {
-				sink.SetInt(key, val)
-			}
+			sink.SetInt(key, val)
 		}
+		return true, nil
+	}
+	for i := uint16(0); i < kvSize; i++ {
+		key, err := Bytes2Uint16(buf, *idx)
+		*idx += 2
+		if err != nil {
+			return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+		}
+		val, n, err := ReadString2BLen(buf, *idx)
+		*idx += n
+		if err != nil {
+			return false, fmt.Errorf("error reading int kv info: %s", err.Error())
+		}
+		info[key] = val
 	}
 	return true, nil
 }
@@ -291,8 +314,8 @@ func readStrKVInfo(idx *int, buf []byte, info map[string]string, sink HeaderSink
 		}
 		return true, nil
 	}
-	for i := uint16(0); i < kvSize; i++ {
-		if raw != nil {
+	if raw != nil {
+		for i := uint16(0); i < kvSize; i++ {
 			key, n, err := ReadString2BLenRaw(buf, *idx)
 			*idx += n
 			if err != nil {
@@ -304,7 +327,11 @@ func readStrKVInfo(idx *int, buf []byte, info map[string]string, sink HeaderSink
 				return false, fmt.Errorf("error reading str kv info: %s", err.Error())
 			}
 			raw.SetStringRaw(key, val)
-		} else {
+		}
+		return true, nil
+	}
+	if sink != nil {
+		for i := uint16(0); i < kvSize; i++ {
 			key, n, err := ReadString2BLen(buf, *idx)
 			*idx += n
 			if err != nil {
@@ -315,12 +342,22 @@ func readStrKVInfo(idx *int, buf []byte, info map[string]string, sink HeaderSink
 			if err != nil {
 				return false, fmt.Errorf("error reading str kv info: %s", err.Error())
 			}
-			if sink == nil {
-				info[key] = val
-			} else {
-				sink.SetString(key, val)
-			}
+			sink.SetString(key, val)
 		}
+		return true, nil
+	}
+	for i := uint16(0); i < kvSize; i++ {
+		key, n, err := ReadString2BLen(buf, *idx)
+		*idx += n
+		if err != nil {
+			return false, fmt.Errorf("error reading str kv info: %s", err.Error())
+		}
+		val, n, err := ReadString2BLen(buf, *idx)
+		*idx += n
+		if err != nil {
+			return false, fmt.Errorf("error reading str kv info: %s", err.Error())
+		}
+		info[key] = val
 	}
 	return true, nil
 }
@@ -341,7 +378,7 @@ func readACLToken(idx *int, buf []byte, info map[string]string, sink HeaderSink,
 		return fmt.Errorf("error reading acl token: %s", err.Error())
 	}
 	if raw != nil {
-		raw.SetStringRaw([]byte(GDPRToken), valRaw)
+		raw.SetStringRaw(gdprTokenBytes, valRaw)
 	} else if sink == nil {
 		info[GDPRToken] = val
 	} else {
@@ -351,6 +388,8 @@ func readACLToken(idx *int, buf []byte, info map[string]string, sink HeaderSink,
 }
 
 // protoID just for ttheader
+var gdprTokenBytes = []byte(GDPRToken)
+
 func checkProtocolID(protoID uint8) error {
 	switch protoID {
 	case uint8(ProtocolIDThriftBinary):

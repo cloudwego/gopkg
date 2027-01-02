@@ -339,3 +339,45 @@ func TestEncodeEntriesWriterFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodeEntriesPartitionBoundary256And257(t *testing.T) {
+	for _, total := range []int{256, 257} {
+		entries := make([]HeaderEntry, 0, total)
+		strCnt, intCnt := 0, 0
+		var gdprIdx uint32
+		for i := 0; i < total; i++ {
+			if i == 5 {
+				entries = append(entries, HeaderEntry{Kind: 7, Key: GDPRToken, Value: "tok"})
+				strCnt++
+				gdprIdx = uint32(i + 1)
+			} else if i%2 == 0 {
+				entries = append(entries, HeaderEntry{Kind: 7, Key: fmt.Sprintf("k%d", i), Value: fmt.Sprintf("v%d", i)})
+				strCnt++
+			} else {
+				entries = append(entries, HeaderEntry{Kind: 8, ID: uint16(100 + i), Value: fmt.Sprintf("iv%d", i)})
+				intCnt++
+			}
+		}
+		h := HeaderEntries{StringKind: 7, IntKind: 8, StrCount: strCnt, IntCount: intCnt, GDPRIndex: gdprIdx, Entries: entries}
+		var buf []byte
+		w := bufiox.NewBytesWriter(&buf)
+		lenBuf, err := EncodeEntries(context.Background(), EncodeParam{Flags: HeaderFlagSupportOutOfOrder, SeqID: 99}, h, w)
+		if err != nil {
+			t.Fatalf("total=%d encode: %v", total, err)
+		}
+		if err := w.Flush(); err != nil {
+			t.Fatalf("total=%d flush: %v", total, err)
+		}
+		binary.BigEndian.PutUint32(lenBuf, uint32(len(buf)-4))
+		dec, err := Decode(context.Background(), bufiox.NewBytesReader(buf))
+		if err != nil {
+			t.Fatalf("total=%d decode: %v", total, err)
+		}
+		if len(dec.StrInfo) != strCnt || len(dec.IntInfo) != intCnt {
+			t.Fatalf("total=%d got str=%d int=%d want str=%d int=%d", total, len(dec.StrInfo), len(dec.IntInfo), strCnt, intCnt)
+		}
+		if dec.StrInfo[GDPRToken] != "tok" {
+			t.Fatalf("total=%d gdpr mismatch: %q", total, dec.StrInfo[GDPRToken])
+		}
+	}
+}
